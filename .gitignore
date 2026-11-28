@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# 模型权重与缓存（由各成员在本机单独部署）
+models/
+weights/
+*.pt
+*.pth
+*.onnx
+*.gguf
+*.safetensors
+*.h5
+
+# 生成的数据库与本地数据
+*.sqlite
+*.sqlite3
+*.db
+logs/
+output/
+temp/
+tmp/
+
+# 测试媒体与大文件
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.wav
+*.mp3
+*.m4a
+*.flac
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+
+# IDE / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
