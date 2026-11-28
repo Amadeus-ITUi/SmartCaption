@@ -1,0 +1,210 @@
+openapi: 3.0.3
+info:
+  title: SmartCaption 翻译后端（B）
+  version: 1.0.0-draft
+  description: |
+    传统机器翻译服务接口草案。
+    字段语义以 contracts/README.md 为准；第 2–3 天第一次联调确认后冻结为 v1.0。
+servers:
+  - url: http://{host}:8002
+    description: 局域网 / Tailscale
+    variables:
+      host:
+        default: 127.0.0.1
+        description: Tailscale IP 或设备名
+tags:
+  - name: health
+    description: 健康检查
+  - name: translate
+    description: 文本翻译
+paths:
+  /health:
+    get:
+      tags: [health]
+      summary: 服务与词典 / 规则库健康检查
+      operationId: getTranslationHealth
+      responses:
+        '200':
+          description: 服务与词典、规则库均就绪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: 服务在运行但存在未就绪的组件（响应结构与 200 相同，status 为 degraded）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /translate:
+    post:
+      tags: [translate]
+      summary: 文本翻译
+      description: 将中 / 英 / 日文本翻译为目标语言，可选返回传统机器翻译各阶段的分析信息。
+      operationId: translateText
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranslateRequest'
+      responses:
+        '200':
+          description: 翻译成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranslateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ModelNotReady'
+components:
+  responses:
+    BadRequest:
+      description: 参数错误（invalid_request / unsupported_language / text_too_long）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: 字段校验失败（validation_error）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: 服务内部错误（internal_error）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ModelNotReady:
+      description: 词典或规则库未就绪（model_not_ready）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    Health:
+      type: object
+      required: [status, service, version, models]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        service:
+          type: string
+          example: translation
+        version:
+          type: string
+          example: 0.1.0
+        models:
+          type: object
+          description: 组件名到状态的映射
+          additionalProperties:
+            type: string
+            enum: [ready, loading, error]
+          example:
+            dictionary: ready
+            rules: ready
+    TranslateRequest:
+      type: object
+      required: [text, target_language]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: 原文，可含换行；含换行时按行处理并保留换行
+        source_language:
+          type: string
+          enum: [auto, zh, en, ja]
+          default: auto
+        target_language:
+          type: string
+          enum: [zh, en, ja]
+          description: 不允许 auto
+        with_analysis:
+          type: boolean
+          default: false
+          description: 是否返回传统机器翻译各阶段分析信息
+    TranslateResponse:
+      type: object
+      required: [source_language, target_language, translated_text, analysis, warnings]
+      properties:
+        source_language:
+          type: string
+          enum: [zh, en, ja]
+          description: 解析后的源语言；请求为 auto 时由服务端判断
+        target_language:
+          type: string
+          enum: [zh, en, ja]
+        translated_text:
+          type: string
+          description: 译文，非空；未登录词保留原文
+        analysis:
+          type: object
+          nullable: true
+          description: with_analysis=false 时为 null
+          properties:
+            tokens:
+              type: array
+              description: 词法分析结果
+              items:
+                type: object
+                required: [word]
+                properties:
+                  word:
+                    type: string
+                  pos:
+                    type: string
+                    description: 词性标注
+                  dict_form:
+                    type: string
+                    description: 词典原形（可选）
+            syntax:
+              type: object
+              nullable: true
+              description: 句法结构，由 B 定义，C 原样展示
+            matched_rules:
+              type: array
+              items:
+                type: object
+                required: [id, description]
+                properties:
+                  id:
+                    type: string
+                  description:
+                    type: string
+            conversion_steps:
+              type: array
+              items:
+                type: string
+              description: 结构转换与目标语言生成过程说明
+        warnings:
+          type: array
+          items:
+            type: string
+          description: 提示信息，如未登录词、未匹配句型、源目标语言相同
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: 稳定的机器可读错误码
+            message:
+              type: string
+              description: 面向开发者的中文说明，不含堆栈
+            detail:
+              nullable: true
+              description: 可选补充信息（字段名、上限值等）

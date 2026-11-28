@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "service": "translation",
+  "version": "0.1.0",
+  "models": {
+    "dictionary": "ready",
+    "rules": "ready"
+  }
+}

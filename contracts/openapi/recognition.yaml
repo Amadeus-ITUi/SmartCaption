@@ -1,0 +1,290 @@
+openapi: 3.0.3
+info:
+  title: SmartCaption 识别后端（A）
+  version: 1.0.0-draft
+  description: |
+    ASR / OCR 服务接口草案。
+    字段语义以 contracts/README.md 为准；第 2–3 天第一次联调确认后冻结为 v1.0。
+servers:
+  - url: http://{host}:8001
+    description: 局域网 / Tailscale
+    variables:
+      host:
+        default: 127.0.0.1
+        description: Tailscale IP 或设备名
+tags:
+  - name: health
+    description: 健康检查
+  - name: asr
+    description: 语音识别
+  - name: ocr
+    description: 图片文字识别
+paths:
+  /health:
+    get:
+      tags: [health]
+      summary: 服务与模型健康检查
+      operationId: getRecognitionHealth
+      responses:
+        '200':
+          description: 服务与模型均就绪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: 服务在运行但存在未就绪的模型（响应结构与 200 相同，status 为 degraded）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /asr:
+    post:
+      tags: [asr]
+      summary: 语音识别
+      description: 识别一个音频块，返回带时间戳的分段文本。无语音时返回空 segments，不返回错误。
+      operationId: recognizeAudio
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 音频文件（wav/mp3/m4a/flac），≤20 MB，≤60 s；推荐 16 kHz 单声道 16-bit PCM WAV
+                language:
+                  type: string
+                  enum: [auto, zh, en, ja]
+                  default: auto
+                time_offset:
+                  type: number
+                  format: float
+                  minimum: 0
+                  default: 0
+                  description: 音频块在原始视频时间轴上的起点（秒），返回的时间戳会叠加该值
+            encoding:
+              file:
+                contentType: audio/wav, audio/mpeg, audio/mp4, audio/flac
+      responses:
+        '200':
+          description: 识别成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsrResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/FileTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ModelNotReady'
+  /ocr:
+    post:
+      tags: [ocr]
+      summary: 字幕图片文字识别
+      description: 识别字幕区域截图中的文字，返回文本、语言与文字区域。
+      operationId: recognizeImage
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 字幕区域截图（jpg/png/webp/bmp），≤10 MB
+                language:
+                  type: string
+                  enum: [auto, zh, en, ja]
+                  default: auto
+            encoding:
+              file:
+                contentType: image/jpeg, image/png, image/webp, image/bmp
+      responses:
+        '200':
+          description: 识别成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcrResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/FileTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ModelNotReady'
+components:
+  responses:
+    BadRequest:
+      description: 参数错误（invalid_request / unsupported_language）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    FileTooLarge:
+      description: 文件超过大小上限（file_too_large）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    UnsupportedMediaType:
+      description: 文件格式不支持（unsupported_media_type）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: 字段校验失败（validation_error）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: 服务内部错误（internal_error）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ModelNotReady:
+      description: 模型未就绪（model_not_ready）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    Health:
+      type: object
+      required: [status, service, version, models]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        service:
+          type: string
+          example: recognition
+        version:
+          type: string
+          example: 0.1.0
+        models:
+          type: object
+          description: 模型名到状态的映射
+          additionalProperties:
+            type: string
+            enum: [ready, loading, error]
+          example:
+            asr: ready
+            ocr: ready
+    AsrResponse:
+      type: object
+      required: [source_language, text, duration, segments]
+      properties:
+        source_language:
+          type: string
+          enum: [zh, en, ja, unknown]
+        text:
+          type: string
+          description: 全部分段拼接的摘要；中文、日文不加分隔，英文以空格分隔
+        duration:
+          type: number
+          format: float
+          minimum: 0
+          description: 上传音频的时长（秒）
+        segments:
+          type: array
+          description: 按 start 升序；无语音时为空数组
+          items:
+            $ref: '#/components/schemas/AsrSegment'
+    AsrSegment:
+      type: object
+      required: [start, end, text]
+      properties:
+        start:
+          type: number
+          format: float
+          minimum: 0
+          description: 绝对起点（秒，已含 time_offset）
+        end:
+          type: number
+          format: float
+          minimum: 0
+          description: 绝对终点（秒），不超过 time_offset + duration
+        text:
+          type: string
+          description: 该段文本，已去除首尾空白
+        confidence:
+          type: number
+          format: float
+          nullable: true
+          minimum: 0
+          maximum: 1
+    OcrResponse:
+      type: object
+      required: [source_language, text, regions]
+      properties:
+        source_language:
+          type: string
+          enum: [zh, en, ja, unknown]
+        text:
+          type: string
+          description: 所有区域按从上到下、从左到右以换行符拼接
+        regions:
+          type: array
+          description: 文字区域；无文字时为空数组
+          items:
+            $ref: '#/components/schemas/OcrRegion'
+    OcrRegion:
+      type: object
+      required: [text, bbox]
+      properties:
+        text:
+          type: string
+        bbox:
+          type: array
+          description: '[left, top, width, height]，被识别图片的像素坐标，原点左上'
+          minItems: 4
+          maxItems: 4
+          items:
+            type: integer
+            minimum: 0
+        confidence:
+          type: number
+          format: float
+          nullable: true
+          minimum: 0
+          maximum: 1
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: 稳定的机器可读错误码
+            message:
+              type: string
+              description: 面向开发者的中文说明，不含堆栈
+            detail:
+              nullable: true
+              description: 可选补充信息（字段名、上限值等）
