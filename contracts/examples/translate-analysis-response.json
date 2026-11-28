@@ -1,0 +1,44 @@
+{
+  "source_language": "en",
+  "target_language": "zh",
+  "translated_text": "你好，世界",
+  "analysis": {
+    "tokens": [
+      {
+        "word": "Hello",
+        "pos": "INTJ",
+        "dict_form": "hello"
+      },
+      {
+        "word": "world",
+        "pos": "NOUN",
+        "dict_form": "world"
+      }
+    ],
+    "syntax": {
+      "type": "simple_sentence",
+      "chunks": [
+        {
+          "role": "interjection",
+          "tokens": ["Hello"]
+        },
+        {
+          "role": "subject",
+          "tokens": ["world"]
+        }
+      ]
+    },
+    "matched_rules": [
+      {
+        "id": "R0001",
+        "description": "感叹词 + 名词短语 → 中文感叹句"
+      }
+    ],
+    "conversion_steps": [
+      "识别为英语简单句，基础语序 SV",
+      "按中文习惯调整语序并补全省略谓语",
+      "词典查询：hello → 你好，world → 世界"
+    ]
+  },
+  "warnings": []
+}

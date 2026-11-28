@@ -1,0 +1,19 @@
+{
+  "source_language": "en",
+  "text": "Hello world. How are you?",
+  "duration": 5.0,
+  "segments": [
+    {
+      "start": 10.0,
+      "end": 11.8,
+      "text": "Hello world.",
+      "confidence": 0.95
+    },
+    {
+      "start": 12.0,
+      "end": 13.5,
+      "text": "How are you?",
+      "confidence": 0.91
+    }
+  ]
+}

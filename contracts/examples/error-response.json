@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "unsupported_language",
+    "message": "不支持的语言代码：fr",
+    "detail": {
+      "field": "target_language",
+      "allowed": ["zh", "en", "ja"]
+    }
+  }
+}
